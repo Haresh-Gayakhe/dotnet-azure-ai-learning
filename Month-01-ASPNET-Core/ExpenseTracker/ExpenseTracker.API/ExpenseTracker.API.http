@@ -1,6 +1,32 @@
 @ExpenseTracker.API_HostAddress = http://localhost:5094
 
-GET {{ExpenseTracker.API_HostAddress}}/weatherforecast/
+### Get all expenses
+GET {{ExpenseTracker.API_HostAddress}}/api/expenses
 Accept: application/json
 
-###
+### Get expense by id
+GET {{ExpenseTracker.API_HostAddress}}/api/expenses/1
+Accept: application/json
+
+### Create expense
+POST {{ExpenseTracker.API_HostAddress}}/api/expenses
+Content-Type: application/json
+{
+  "category" : "Entertainment",
+  "amount" : 650
+}
+
+### Update expense
+PUT {{ExpenseTracker.API_HostAddress}}/api/expenses/2
+Content-Type: application/json
+{
+  "category" : "Transport",
+  "amount" : 750
+}
+
+### Delete expense
+DELETE {{ExpenseTracker.API_HostAddress}}/api/expenses/5
+
+### Get expense summary
+GET {{ExpenseTracker.API_HostAddress}}/api/expenses/summary
+Accept: application/json

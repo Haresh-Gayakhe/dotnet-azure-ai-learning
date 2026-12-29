@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using ExpenseTracker.API.DTOs;
+using ExpenseTracker.API.Models;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ExpenseTracker.API.Controllers
 {
@@ -15,77 +17,182 @@ namespace ExpenseTracker.API.Controllers
             new Expense{Id = 4, Category = "Food", Amount = 350},
         };
 
+        private static readonly object ExpenseLock = new();
+        private static int _nextId = 5;
+
         // GET: api/expenses
         [HttpGet]
         public IActionResult GetAllExpenses()
         {
-            return Ok(Expenses);
+            lock (ExpenseLock)
+            {
+                return Ok(Expenses.Select(e => new Expense
+                {
+                    Id = e.Id,
+                    Category = e.Category,
+                    Amount = e.Amount,
+                }).ToList());
+            }
         }
 
         // GET: api/expenses/2
         [HttpGet("{id:int}")]
         public IActionResult GetExpenseById(int id)
         {
-            var expense = Expenses.FirstOrDefault(e => e.Id == id);
+            lock (ExpenseLock)
+            {
+                var expense = Expenses.FirstOrDefault(e => e.Id == id);
 
-            if(expense == null)
-                return NotFound($"Expense with ID {id} not found.");
+                if (expense == null)
+                    return NotFound($"Expense with ID {id} not found.");
 
-            return Ok(expense);
+                return Ok(new Expense
+                {
+                    Id = expense.Id,
+                    Category = expense.Category,
+                    Amount = expense.Amount,
+                });
+
+            }
+        }
+
+        // POST: api/expenses
+        [HttpPost]
+        public IActionResult CreateExpense([FromBody] CreateExpenseRequest request)
+        {
+            Expense expense;
+
+            lock (ExpenseLock)
+            {
+                expense = new Expense
+                {
+                    Id = _nextId++,
+                    Category = request.Category,
+                    Amount = request.Amount,
+                };
+
+                Expenses.Add(expense);
+            }
+
+            return CreatedAtAction(
+                nameof(GetExpenseById), 
+                new { id = expense.Id }, 
+                expense);
+        }
+
+        // PUT: api/expenses/2
+        [HttpPut("{id:int}")]
+        public IActionResult UpdateExpense(int id, [FromBody] CreateExpenseRequest request)
+        {
+            lock (ExpenseLock)
+            {
+                var expense = Expenses.FirstOrDefault(e => e.Id == id);
+
+                if (expense == null)
+                    return NotFound($"Expense with ID {id} not found.");
+
+                expense.Category = request.Category;
+                expense.Amount = request.Amount;
+
+                return Ok(new Expense
+                {
+                    Id= expense.Id,
+                    Category = expense.Category,
+                    Amount = expense.Amount,
+                });
+            }
+        }
+
+        // DELETE: api/expenses/2
+        [HttpDelete("{id:int}")]
+        public IActionResult DeleteExpense(int id)
+        {
+            lock (ExpenseLock)
+            {
+                var expense = Expenses.FirstOrDefault(e => e.Id == id);
+
+                if (expense == null)
+                    return NotFound($"Expense with ID {id} not found.");
+
+                Expenses.Remove(expense);
+            }
+
+            return NoContent();
         }
 
         // GET: api/expenses/category/Food
         [HttpGet("category/{category}")]
         public IActionResult GetExpensesByCategory(string category)
         {
-            var expenses = Expenses
-                .Where(e => e.Category.Equals(category, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            return Ok(expenses);
+            lock (ExpenseLock)
+            {
+                return Ok(Expenses
+                    .Where(e => e.Category.Equals(
+                        category, 
+                        StringComparison.OrdinalIgnoreCase))
+                    .Select(e => new Expense
+                    {
+                        Id = e.Id,
+                        Category = e.Category,
+                        Amount = e.Amount,
+                    }).ToList());
+            }
         }
 
         // GET: api/expenses/search?minAmount=500
         [HttpGet("search")]
         public IActionResult SearchExpenses([FromQuery] decimal? minAmount)
         {
-            var expenses = Expenses.Where(e => e.Amount >= minAmount).ToList();
+            lock (ExpenseLock)
+            {
+                var query = Expenses.AsEnumerable();
 
-            return Ok(expenses);
+                if (minAmount.HasValue)
+                    query = query.Where(e => e.Amount >= minAmount.Value);
+
+                return Ok(query.Select(e => new Expense
+                {
+                    Id = e.Id,
+                    Category = e.Category,
+                    Amount = e.Amount
+                }).ToList());
+            }
         }
+
         // GET: api/expenses/summary
         [HttpGet("summary")]
         public IActionResult GetExpensesSummary()
         {
-            var summary = new
+            lock (ExpenseLock)
             {
-                TotalExpenses = Expenses.Count,
-                TotalAmount = Expenses.Sum(e => e.Amount),
-                HighestExpense = Expenses.Max(e => e.Amount)
-            };
-
-            return Ok(summary);
+                return Ok(new
+                {
+                    TotalExpenses = Expenses.Count,
+                    TotalAmount = Expenses.Sum(e => e.Amount),
+                    HighestExpense = Expenses.Count == 0 ? 0 : Expenses.Max(e => e.Amount)
+                });
+            }
         }
 
+        // GET: api/expenses/search/3
         [HttpGet("recent/{count:int?}")]
         public IActionResult GetRecentExpenses(int count = 2)
         {
             if (count < 1 || count > 100)
                 return BadRequest("Count must be between 1 and 100.");
 
-            var expenses = Expenses
-                .OrderByDescending(e => e.Id)
-                .Take(count)
-                .ToList();
-
-            return Ok(expenses);
+            lock (ExpenseLock)
+            {
+                return Ok(Expenses
+                    .OrderByDescending(e => e.Id)
+                    .Take(count)
+                    .Select(e => new Expense
+                    {
+                        Id = e.Id,
+                        Category = e.Category,
+                        Amount = e.Amount
+                    }).ToList());
+            }
         }
-    }
-
-    public class Expense
-    {
-        public int Id { get; set; }
-        public string Category { get; set; }
-        public decimal Amount { get; set; }
     }
 }
